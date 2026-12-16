@@ -1,0 +1,54 @@
+# calc on k3s. deploy/deploy.sh replaces __IMAGE__ with the pushed image.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: calc
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: calc
+  namespace: calc
+  labels: { app: calc }
+spec:
+  replicas: 2
+  revisionHistoryLimit: 5
+  selector:
+    matchLabels: { app: calc }
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: { maxUnavailable: 0, maxSurge: 1 }
+  template:
+    metadata:
+      labels: { app: calc }
+    spec:
+      imagePullSecrets:
+        - name: ecr
+      containers:
+        - name: calc
+          image: __IMAGE__
+          ports:
+            - containerPort: 80
+          readinessProbe:
+            httpGet: { path: /, port: 80 }
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /, port: 80 }
+            periodSeconds: 20
+          resources:
+            requests: { cpu: 25m, memory: 32Mi }
+            limits: { memory: 128Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: calc
+  namespace: calc
+spec:
+  type: LoadBalancer   # k3s ServiceLB binds :80 on the node
+  selector: { app: calc }
+  ports:
+    - port: 80
+      targetPort: 80

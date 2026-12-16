@@ -1,0 +1,43 @@
+#!/bin/bash
+# Installs a single-node k3s and a helper that keeps an ECR pull secret fresh.
+set -euxo pipefail
+
+# Traefik is not needed: calc is exposed on :80 by a LoadBalancer Service (k3s ServiceLB).
+curl -sfL https://get.k3s.io | INSTALL_K3S_VERSION="${k3s_version}" \
+  INSTALL_K3S_EXEC="server --disable traefik --write-kubeconfig-mode 0600" sh -
+
+until /usr/local/bin/k3s kubectl get nodes >/dev/null 2>&1; do sleep 3; done
+
+# ECR tokens last 12 h: refresh the "ecr" pull secret in namespace calc.
+cat > /usr/local/bin/calc-ecr-refresh <<'SCRIPT'
+#!/bin/bash
+set -euo pipefail
+K="/usr/local/bin/k3s kubectl"
+$K get namespace calc >/dev/null 2>&1 || $K create namespace calc
+$K -n calc create secret docker-registry ecr \
+  --docker-server=${registry} --docker-username=AWS \
+  --docker-password="$(aws ecr get-login-password --region ${region})" \
+  --dry-run=client -o yaml | $K apply -f -
+SCRIPT
+chmod 0755 /usr/local/bin/calc-ecr-refresh
+
+cat > /etc/systemd/system/calc-ecr-refresh.service <<'UNIT'
+[Unit]
+Description=Refresh the ECR pull secret for calc
+After=k3s.service
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/calc-ecr-refresh
+UNIT
+cat > /etc/systemd/system/calc-ecr-refresh.timer <<'UNIT'
+[Unit]
+Description=Refresh the ECR pull secret for calc every 6 hours
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec=6h
+[Install]
+WantedBy=timers.target
+UNIT
+systemctl daemon-reload
+systemctl enable --now calc-ecr-refresh.timer
+/usr/local/bin/calc-ecr-refresh

@@ -1,0 +1,13 @@
+version: 1
+flow:
+  - branch: main
+    environment: prod
+environments:
+  prod:
+    production: true
+    access:
+      - integration: aws-dave-testing
+        role_arn: arn:aws:iam::960410382237:role/calc-k3s-deploy-prod
+        region: us-east-1
+    test: bash deploy/test.sh
+    deploy: bash deploy/deploy.sh

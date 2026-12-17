@@ -60,7 +60,14 @@ resource "aws_instance" "app" {
     ignore_changes = [ami]
   }
 
-  tags = { Name = var.name }
+  tags = {
+    Name = var.name
+    # Prometheus monitoring (zacknaviteq/opentelemetry-demo monitoring/):
+    # SSM installs node_exporter on :9100 (reachable from the monitoring SG only)
+    # and Prometheus discovers the instance by this tag.
+    Monitoring = "node-exporter"
+    Team       = "calc"
+  }
 }
 
 resource "aws_eip" "app" {

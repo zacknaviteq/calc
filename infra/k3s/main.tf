@@ -116,7 +116,14 @@ resource "aws_instance" "k3s" {
     ignore_changes = [ami]
   }
 
-  tags = { Name = "calc-k3s" }
+  tags = {
+    Name = "calc-k3s"
+    # Prometheus monitoring (zacknaviteq/opentelemetry-demo monitoring/):
+    # SSM installs node_exporter on :9100 (reachable from the monitoring SG only)
+    # and Prometheus discovers the instance by this tag.
+    Monitoring = "node-exporter"
+    Team       = "calc"
+  }
 }
 
 resource "aws_eip" "k3s" {
